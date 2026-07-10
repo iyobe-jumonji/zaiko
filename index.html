@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<title>塗料在庫</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --line: #dfe3e8;
+    --text: #1c2430;
+    --muted: #6b7784;
+    --brand: #1f4e79;
+    --use: #c0392b;
+    --restock: #1e8449;
+    --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ---- ヘッダー ---- */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--brand); color: #fff;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 0;
+    box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  }
+  .head-row { display: flex; align-items: center; gap: 10px; }
+  .head-row h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+  .who { font-size: 12px; opacity: .85; }
+  .icon-btn {
+    background: rgba(255,255,255,.15); color: #fff; border: 0;
+    border-radius: 6px; width: 34px; height: 34px; font-size: 16px; cursor: pointer;
+  }
+  .search-wrap { padding: 10px 0 8px; }
+  #search {
+    width: 100%; padding: 10px 12px; font-size: 16px;
+    border: 0; border-radius: 8px; background: #fff; color: var(--text);
+  }
+  nav {
+    display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  nav::-webkit-scrollbar { display: none; }
+  nav button {
+    flex: 0 0 auto; background: transparent; border: 0; color: rgba(255,255,255,.7);
+    padding: 10px 12px; font-size: 14px; cursor: pointer; white-space: nowrap;
+    border-bottom: 3px solid transparent; font-weight: 500;
+  }
+  nav button.active { color: #fff; border-bottom-color: #ffd54a; font-weight: 700; }
+
+  /* ---- 一覧 ---- */
+  main { padding: 10px 10px 80px; }
+  .item {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--shadow);
+    display: flex; align-items: center; gap: 10px;
+    scroll-margin-top: 150px; /* スクロール時にヘッダーへ潜り込ませない */
+  }
+  .item.busy { opacity: .5; pointer-events: none; }
+  .item.flash { animation: flash .5s; }
+  @keyframes flash { from { background: #fff6d5; } to { background: #fff; } }
+
+  .info { flex: 1; min-width: 0; }
+  .name { font-weight: 600; font-size: 15px; }
+  .name .code { color: var(--brand); }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
+
+  .levels { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 20px;
+    border: 1px solid;
+  }
+  .lv-full { background: #e3f4e8; border-color: #93cba6; color: #1e6b3a; }
+  .lv-3    { background: #e6f0fb; border-color: #9bbfe4; color: #1f4e79; }
+  .lv-half { background: #fdf3dd; border-color: #e2c274; color: #8a6100; }
+  .lv-1    { background: #fbe4e2; border-color: #e0a099; color: #a13228; }
+  .empty { color: var(--muted); font-size: 13px; margin-top: 5px; }
+
+  .ops { display: flex; gap: 6px; flex: 0 0 auto; }
+  .ops button {
+    width: 46px; height: 46px; border: 0; border-radius: 10px;
+    color: #fff; font-size: 24px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ops button:active { transform: scale(.93); }
+  .btn-use     { background: var(--use); }
+  .btn-restock { background: var(--restock); }
+  .btn-use:disabled { background: #c9ccd0; }
+
+  .cans { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* ---- 状態表示 ---- */
+  .state { text-align: center; color: var(--muted); padding: 40px 20px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 120%);
+    background: #22303d; color: #fff; padding: 11px 18px; border-radius: 24px;
+    font-size: 14px; z-index: 50; transition: transform .25s; max-width: 90vw;
+    box-shadow: 0 4px 14px rgba(0,0,0,.25);
+  }
+  #toast.show { transform: translate(-50%, 0); }
+  #toast.err { background: #a13228; }
+
+  /* ---- 設定画面 ---- */
+  #setup {
+    position: fixed; inset: 0; background: var(--bg); z-index: 100;
+    padding: 28px 20px; overflow-y: auto;
+  }
+  #setup h2 { margin: 0 0 6px; font-size: 19px; }
+  #setup p  { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
+  #setup label { display: block; font-weight: 600; margin: 16px 0 6px; font-size: 14px; }
+  #setup input, #setup select {
+    width: 100%; padding: 11px; font-size: 16px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  }
+  #setup button {
+    width: 100%; margin-top: 24px; padding: 14px; font-size: 16px; font-weight: 700;
+    background: var(--brand); color: #fff; border: 0; border-radius: 8px; cursor: pointer;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="setup" class="hidden">
+  <h2>初期設定</h2>
+  <p>最初の1回だけ設定します。次からは自動で開きます。</p>
+
+  <label>あなたの名前</label>
+  <select id="setupUser">
+    <option value="施工管理">施工管理</option>
+    <option value="五百部">五百部</option>
+  </select>
+
+  <label>Apps Script のウェブアプリURL</label>
+  <input id="setupUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+
+  <button id="setupSave">保存してはじめる</button>
+</div>
+
+<header>
+  <div class="head-row">
+    <h1>塗料在庫</h1>
+    <span class="who" id="whoLabel"></span>
+    <button class="icon-btn" id="btnReload" title="更新">⟳</button>
+    <button class="icon-btn" id="btnSettings" title="設定">⚙</button>
+  </div>
+  <div class="search-wrap">
+    <input id="search" type="search" placeholder="品番・種類で検索（例: PL-01、ルーフ）" autocomplete="off">
+  </div>
+  <nav id="tabs"></nav>
+</header>
+
+<main id="list"><div class="state">読み込み中…</div></main>
+<div id="toast"></div>
+
+<script>
+const LEVELS = ['満タン', '3/4', '半分', '1/4'];
+const CHIP   = { '満タン': 'lv-full', '3/4': 'lv-3', '半分': 'lv-half', '1/4': 'lv-1' };
+const POLL_MS = 8000;
+
+let cfg   = { url: '', user: '' };
+let items = [];
+let activeCat = '';
+let pollTimer = null;
+let busyRows  = new Set();
+
+const $ = (s) => document.querySelector(s);
+
+// ---------- 設定 ----------
+
+function loadCfg() {
+  try { cfg = JSON.parse(localStorage.getItem('zaiko_cfg')) || cfg; } catch (_) {}
+}
+function saveCfg() {
+  localStorage.setItem('zaiko_cfg', JSON.stringify(cfg));
+}
+function openSetup() {
+  $('#setupUrl').value  = cfg.url  || '';
+  $('#setupUser').value = cfg.user || '施工管理';
+  $('#setup').classList.remove('hidden');
+  stopPoll();
+}
+$('#setupSave').onclick = () => {
+  const url  = $('#setupUrl').value.trim();
+  const user = $('#setupUser').value;
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) {
+    return toast('URLが正しくありません（.../exec で終わる形）', true);
+  }
+  cfg = { url, user };
+  saveCfg();
+  $('#setup').classList.add('hidden');
+  $('#whoLabel').textContent = user;
+  fetchItems(true);
+  startPoll();
+};
+$('#btnSettings').onclick = openSetup;
+$('#btnReload').onclick   = () => fetchItems(true);
+
+// ---------- 通信 ----------
+
+async function fetchItems(showState) {
+  if (!cfg.url) return;
+  if (showState) $('#list').innerHTML = '<div class="state">読み込み中…</div>';
+  try {
+    const res  = await fetch(cfg.url + '?t=' + Date.now());
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    items = data.items;
+    if (!activeCat) activeCat = items.length ? items[0].category : '';
+    render();
+  } catch (err) {
+    $('#list').innerHTML =
+      '<div class="state">読み込めませんでした<br><small>' + err.message + '</small></div>';
+  }
+}
+
+async function update(row, action) {
+  const item = items.find((i) => i.row === row);
+  if (!item || busyRows.has(row)) return;
+
+  busyRows.add(row);
+  render();
+
+  try {
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      // text/plain にすると CORS のプリフライトが飛ばない
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        row, action,
+        user: cfg.user,
+        expect: item.levels.length ? item.levels.join('+') : '－'
+      })
+    });
+    const data = await res.json();
+
+    if (!data.ok) {
+      if (data.conflict) { item.levels = data.levels; }
+      throw new Error(data.error);
+    }
+
+    item.levels = data.levels;
+    toast(data.message);
+    busyRows.delete(row);
+    render();
+    flash(row);
+
+  } catch (err) {
+    busyRows.delete(row);
+    render();
+    toast(err.message, true);
+  }
+}
+
+// ---------- 描画 ----------
+
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+
+  // タブ
+  const cats = [...new Set(items.map((i) => i.category))];
+  $('#tabs').innerHTML = cats.map((c) =>
+    `<button class="${c === activeCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`
+  ).join('');
+  $('#tabs').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => { activeCat = b.dataset.cat; render(); };
+  });
+
+  // 検索中は全カテゴリ横断、そうでなければ選択中のタブのみ
+  let view = q
+    ? items.filter((i) =>
+        (i.code + i.series + i.finish + i.category).toLowerCase().includes(q))
+    : items.filter((i) => i.category === activeCat);
+
+  if (!view.length) {
+    $('#list').innerHTML = '<div class="state">該当なし</div>';
+    return;
+  }
+
+  $('#list').innerHTML = view.map(itemHtml).join('');
+  $('#list').querySelectorAll('button[data-act]').forEach((b) => {
+    b.onclick = () => update(Number(b.dataset.row), b.dataset.act);
+  });
+}
+
+function itemHtml(i) {
+  const n = i.levels.length;
+  const chips = n
+    ? `<div class="levels">${i.levels.map((l) =>
+        `<span class="chip ${CHIP[l]}">${esc(l)}</span>`).join('')}</div>
+       <div class="cans">${n}缶</div>`
+    : '<div class="empty">在庫なし</div>';
+
+  // 品番のない行（その他塗料など）は製品名を主役にする
+  const noCode = !i.code || i.code === '-';
+  const title  = noCode ? i.series : i.code;
+  const sub    = noCode ? i.finish : [i.series, i.finish].filter(Boolean).join('　');
+
+  return `
+    <div class="item ${busyRows.has(i.row) ? 'busy' : ''}" id="row-${i.row}">
+      <div class="info">
+        <div class="name"><span class="code">${esc(title)}</span></div>
+        ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+        ${chips}
+      </div>
+      <div class="ops">
+        <button class="btn-use" data-row="${i.row}" data-act="use" ${n ? '' : 'disabled'}>−</button>
+        <button class="btn-restock" data-row="${i.row}" data-act="restock">＋</button>
+      </div>
+    </div>`;
+}
+
+function flash(row) {
+  const el = document.getElementById('row-' + row);
+  if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 500); }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ''), 2600);
+}
+
+// ---------- 自動更新 ----------
+
+function startPoll() {
+  stopPoll();
+  pollTimer = setInterval(() => {
+    // 操作中・検索中・画面が裏にあるときは取りに行かない
+    if (busyRows.size || document.hidden) return;
+    fetchItems(false);
+  }, POLL_MS);
+}
+function stopPoll() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && cfg.url) fetchItems(false);
+});
+
+$('#search').addEventListener('input', render);
+
+// ---------- 起動 ----------
+
+loadCfg();
+if (cfg.url) {
+  $('#whoLabel').textContent = cfg.user;
+  fetchItems(true);
+  startPoll();
+} else {
+  openSetup();
+}
+</script>
+</body>
+</html>
